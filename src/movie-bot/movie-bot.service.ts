@@ -1538,12 +1538,16 @@ export class MovieBotService implements OnModuleInit {
       const hasMultipleGroups = distinctGroups.length > 1;
 
       const activeTab = (selectedTab || 'all').toLowerCase().trim();
-      const shortTab = (activeTab === 'all' || activeTab === 'a') ? 'a' : activeTab;
+      const isSingleTab = activeTab === 'single';
+      const isSepTab = activeTab === 'sep';
+      const shortTab = (activeTab === 'all' || activeTab === 'a' || isSingleTab || isSepTab)
+        ? (isSingleTab ? 'single' : (isSepTab ? 'sep' : 'a'))
+        : activeTab;
       let activeGroup: string | undefined;
       if (shortTab.startsWith('g')) {
         const gIdx = parseInt(shortTab.slice(1), 10);
         activeGroup = distinctGroups[gIdx];
-      } else if (shortTab !== 'a') {
+      } else if (shortTab !== 'a' && !isSingleTab && !isSepTab) {
         activeGroup = distinctGroups.find(
           (g) => getGroupCode(g) === shortTab || g.toLowerCase() === shortTab,
         );
@@ -1570,7 +1574,7 @@ export class MovieBotService implements OnModuleInit {
       const distinctEpisodes = Array.from(epTokenMap.values()).sort((a, b) => a.start - b.start);
       const hasMultipleEpisodes = isSeriesDoc && distinctEpisodes.length > 0;
 
-      // 1. Filter files based on Language Group Tab
+      // 1. Filter files based on Language Group Tab or Category Tab (single / sep)
       let tabFilteredItems = movie.files.map(
         (file: any, originalIndex: number) => ({
           file,
@@ -1578,7 +1582,23 @@ export class MovieBotService implements OnModuleInit {
         }),
       );
 
-      if (hasMultipleGroups && !isAll) {
+      if (isSingleTab) {
+        tabFilteredItems = tabFilteredItems.filter((item: any) => {
+          const ep = item.file.episode || extractEpisode('', item.file.fileName);
+          return (
+            isEpisodeRange(ep, item.file.fileName, item.file.caption) ||
+            isEpisodeRange(item.file.fileName)
+          );
+        });
+      } else if (isSepTab) {
+        tabFilteredItems = tabFilteredItems.filter((item: any) => {
+          const ep = item.file.episode || extractEpisode('', item.file.fileName);
+          return !(
+            isEpisodeRange(ep, item.file.fileName, item.file.caption) ||
+            isEpisodeRange(item.file.fileName)
+          );
+        });
+      } else if (hasMultipleGroups && !isAll) {
         tabFilteredItems = tabFilteredItems.filter((item) =>
           matchesLangGroup(item.file, shortTab, distinctGroups),
         );
@@ -1610,14 +1630,8 @@ export class MovieBotService implements OnModuleInit {
             item.file.quality ||
             extractResolution('', item.file.fileName) ||
             ''
-          )
-            .toLowerCase()
-            .trim();
-          return (
-            res === shortQual.toLowerCase() ||
-            res.includes(shortQual.toLowerCase()) ||
-            shortQual.toLowerCase().includes(res)
           );
+          return matchesQuality(res, shortQual);
         });
       }
 
@@ -1704,9 +1718,9 @@ export class MovieBotService implements OnModuleInit {
           epLabel = `${shortEp} `;
         }
       }
-      const qualLabel = shortQual !== 'a' ? `${shortQual} ` : '';
+      const qualLabel = shortQual !== 'a' ? `${selectedQuality || shortQual} ` : '';
       const audioLabel = activeGroup ? `${formatLanguageShort(activeGroup).toUpperCase()} ` : '';
-      const baseTargetLabel = isSeriesDoc ? (epLabel ? `${epLabel}` : 'Episodes') : 'Files';
+      const baseTargetLabel = isSeriesDoc ? (epLabel ? `${epLabel}` : (isSingleTab ? 'Packs' : 'Episodes')) : 'Files';
       const sendAllLabel = `📥 Send All ${audioLabel}${qualLabel}${baseTargetLabel} (${totalFiles})`.replace(/\s+/g, ' ').trim();
       buttons.push([
         {
@@ -1766,10 +1780,14 @@ export class MovieBotService implements OnModuleInit {
       buttons.push(nav);
 
       let headerSub = '';
-      if (activeGroup) {
+      if (isSingleTab) {
+        headerSub = ' (Single Files / Packs)';
+      } else if (isSepTab) {
+        headerSub = ' (Separate Episodes)';
+      } else if (activeGroup) {
         headerSub = ` (${activeGroup})`;
       }
-      if (shortQual !== 'a') headerSub += ` [${shortQual}]`;
+      if (shortQual !== 'a') headerSub += ` [${selectedQuality || shortQual}]`;
       if (hasMultipleEpisodes && shortEp !== 'a') {
         headerSub += ` {${epLabel.trim()}}`;
       }
@@ -1886,9 +1904,25 @@ export class MovieBotService implements OnModuleInit {
         return a.localeCompare(b);
       });
 
-      // 1. Filter files by active audio group first
+      // 1. Filter files by active audio group first, or category tab
       let tabFiltered = movie.files || [];
-      if (shortTab !== 'all' && shortTab !== 'a') {
+      if (shortTab === 'single') {
+        tabFiltered = tabFiltered.filter((f: any) => {
+          const ep = f.episode || extractEpisode('', f.fileName);
+          return (
+            isEpisodeRange(ep, f.fileName, f.caption) ||
+            isEpisodeRange(f.fileName)
+          );
+        });
+      } else if (shortTab === 'sep') {
+        tabFiltered = tabFiltered.filter((f: any) => {
+          const ep = f.episode || extractEpisode('', f.fileName);
+          return !(
+            isEpisodeRange(ep, f.fileName, f.caption) ||
+            isEpisodeRange(f.fileName)
+          );
+        });
+      } else if (shortTab !== 'all' && shortTab !== 'a') {
         tabFiltered = tabFiltered.filter((f: any) =>
           matchesLangGroup(f, shortTab, distinctGroups),
         );
@@ -1987,7 +2021,26 @@ export class MovieBotService implements OnModuleInit {
       const shortTab = (activeTab.toLowerCase() === 'all' || activeTab === 'a') ? 'a' : activeTab;
 
       const epTokenMap = new Map<string, { token: string; start: number; end: number; count: number }>();
-      (movie.files || []).forEach((f: any) => {
+      let epFilteredFiles = movie.files || [];
+      if (shortTab === 'single') {
+        epFilteredFiles = epFilteredFiles.filter((f: any) => {
+          const ep = f.episode || extractEpisode('', f.fileName);
+          return (
+            isEpisodeRange(ep, f.fileName, f.caption) ||
+            isEpisodeRange(f.fileName)
+          );
+        });
+      } else if (shortTab === 'sep') {
+        epFilteredFiles = epFilteredFiles.filter((f: any) => {
+          const ep = f.episode || extractEpisode('', f.fileName);
+          return !(
+            isEpisodeRange(ep, f.fileName, f.caption) ||
+            isEpisodeRange(f.fileName)
+          );
+        });
+      }
+
+      epFilteredFiles.forEach((f: any) => {
         const tok = getFileEpisodeToken(f);
         if (!epTokenMap.has(tok)) {
           const bounds = parseEpisodeBounds(tok);
@@ -2003,7 +2056,7 @@ export class MovieBotService implements OnModuleInit {
       const isAll = shortEp === 'all' || shortEp === 'a';
       buttons.push([
         {
-          text: `${isAll ? '✅ ' : ''}🌟 All Episodes (${movie.files.length} Files)`,
+          text: `${isAll ? '✅ ' : ''}🌟 All Episodes (${epFilteredFiles.length} Files)`,
           callback_data: `epfilter_${movie._id}_${shortTab}_${shortQual}_a`,
         },
       ]);
@@ -2032,7 +2085,7 @@ export class MovieBotService implements OnModuleInit {
             (e) => e.start <= end && e.end >= start,
           );
           if (inRange.length === 0) continue;
-          const fileCount = (movie.files || []).filter((f: any) => {
+          const fileCount = epFilteredFiles.filter((f: any) => {
             const tok = getFileEpisodeToken(f);
             const b = parseEpisodeBounds(tok);
             return b.start <= end && b.end >= start;
@@ -2207,20 +2260,14 @@ export class MovieBotService implements OnModuleInit {
       // 4. Filter by quality if activeQual !== 'all'
       const activeQual = (selectedQuality || 'all').toLowerCase().trim();
       let filteredItems = tabFilteredItems;
-      if (activeQual !== 'all') {
+      if (activeQual !== 'all' && activeQual !== 'a') {
         filteredItems = filteredItems.filter((item) => {
           const res = (
             item.file.quality ||
             extractResolution('', item.file.fileName) ||
             ''
-          )
-            .toLowerCase()
-            .trim();
-          return (
-            res === activeQual ||
-            res.includes(activeQual) ||
-            activeQual.includes(res)
           );
+          return matchesQuality(res, activeQual);
         });
       }
 
@@ -2505,19 +2552,14 @@ export class MovieBotService implements OnModuleInit {
           );
         }
 
-        if (qual !== 'all') {
-          const target = qual.toLowerCase().trim();
+        if (qual !== 'all' && qual !== 'a') {
           filesToSend = filesToSend.filter((f: any) => {
             const res = (
               f.quality ||
               extractResolution('', f.fileName) ||
               ''
-            )
-              .toLowerCase()
-              .trim();
-            return (
-              res === target || res.includes(target) || target.includes(res)
             );
+            return matchesQuality(res, qual);
           });
         }
 
@@ -2649,19 +2691,14 @@ export class MovieBotService implements OnModuleInit {
           );
         }
 
-        if (qual !== 'all') {
-          const target = qual.toLowerCase().trim();
-          filesToSend = anime.files.filter((f: any) => {
+        if (qual !== 'all' && qual !== 'a') {
+          filesToSend = filesToSend.filter((f: any) => {
             const res = (
               f.quality ||
               extractResolution('', f.fileName) ||
               ''
-            )
-              .toLowerCase()
-              .trim();
-            return (
-              res === target || res.includes(target) || target.includes(res)
             );
+            return matchesQuality(res, qual);
           });
         }
         await this.sendAllFiles(ctx, filesToSend, anime.name);
@@ -3448,17 +3485,58 @@ function extractEpisode(text?: string, fileName?: string): string | null {
   return null;
 }
 
-function isEpisodeRange(ep?: string | null): boolean {
-  if (!ep) return false;
-  const clean = ep.trim().toUpperCase();
-  if (/BATCH|COMPLETE|ZIP|PACK/i.test(clean)) return true;
-  if (clean.length < 25) {
-    if (/^E?(\d+)\s*-\s*E?(\d+)$/.test(clean)) return true;
-    if (/EP(?:ISODE)?\s*\(?(\d+)\s*-\s*(\d+)\)?/i.test(clean)) return true;
+function isEpisodeRange(ep?: string | null, fileName?: string, caption?: string): boolean {
+  if (ep) {
+    const clean = ep.trim().toUpperCase();
+    if (/BATCH|COMPLETE|ZIP|PACK|COMBINED|ALL\s*EPISODES/i.test(clean)) return true;
+    if (clean.length < 25) {
+      if (/^E?(\d+)\s*[-_~to]+\s*E?(\d+)$/i.test(clean)) {
+        const m = clean.match(/(\d+)\s*[-_~to]+\s*(\d+)/);
+        if (m && m[1] !== m[2]) return true;
+      }
+      if (/EP(?:ISODE)?\s*\(?(\d+)\s*[-_~to]+\s*(\d+)\)?/i.test(clean)) return true;
+    }
+    if (/(?:EP|EPISODE|E)\s*\(?(\d+)\s*[-_~to]+\s*E?(\d+)\)?/i.test(clean)) return true;
+    if (/EPISODES?\s*\(?(\d+)\s*[-_~to]+\s*(\d+)\)?/i.test(clean)) return true;
   }
-  if (/(?:EP|EPISODE|E)\s*\(?(\d+)\s*-\s*E?(\d+)\)?/i.test(clean)) return true;
-  if (/EPISODES?\s*\(?(\d+)\s*-\s*(\d+)\)?/i.test(clean)) return true;
+
+  const target = `${ep || ''} ${fileName || ''} ${caption || ''}`.trim().toUpperCase();
+  if (!target) return false;
+
+  if (/BATCH|COMPLETE|ZIP|PACK|COMBINED|ALL\s*EPISODES/i.test(target)) return true;
+
+  const rangeMatch = target.match(
+    /(?:S\d{1,2})?E(?:P|PISODE)?\s*(\d{1,3})\s*[-_~to]+\s*(?:E(?:P|PISODE)?)?(\d{1,3})(?![pPiI]\b)/i
+  );
+  if (rangeMatch && rangeMatch[1] !== rangeMatch[2]) {
+    const s = parseInt(rangeMatch[1], 10);
+    const e = parseInt(rangeMatch[2], 10);
+    if (s <= 150 && e <= 150) return true;
+  }
+
   return false;
+}
+
+function matchesQuality(fileQuality: string = '', targetQuality: string = ''): boolean {
+  if (!targetQuality || targetQuality.toLowerCase() === 'all' || targetQuality.toLowerCase() === 'a') {
+    return true;
+  }
+  const cleanTarget = targetQuality.toLowerCase().replace(/\s+/g, '');
+  const rawTarget = targetQuality.toLowerCase().trim();
+
+  const cleanFile = (fileQuality || '').toLowerCase().replace(/\s+/g, '');
+  const rawFile = (fileQuality || '').toLowerCase().trim();
+
+  if (!cleanFile) return false;
+
+  return (
+    cleanFile === cleanTarget ||
+    cleanFile.includes(cleanTarget) ||
+    cleanTarget.includes(cleanFile) ||
+    rawFile === rawTarget ||
+    rawFile.includes(rawTarget) ||
+    rawTarget.includes(rawFile)
+  );
 }
 
 function normalizeEpisodeNumber(ep?: string | null): string {

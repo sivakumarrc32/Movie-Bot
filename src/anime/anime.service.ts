@@ -1056,19 +1056,14 @@ export class AnimeService implements OnModuleInit {
           });
         }
 
-        if (qual !== 'all') {
-          const target = qual.toLowerCase().trim();
+        if (qual !== 'all' && qual !== 'a') {
           filesToSend = filesToSend.filter((f: any) => {
             const res = (
               f.quality ||
               extractResolution('', f.fileName) ||
               ''
-            )
-              .toLowerCase()
-              .trim();
-            return (
-              res === target || res.includes(target) || target.includes(res)
             );
+            return matchesQuality(res, qual);
           });
         }
 
@@ -1179,20 +1174,14 @@ export class AnimeService implements OnModuleInit {
       // 4. Filter by quality if activeQual !== 'all'
       const activeQual = (selectedQuality || 'all').toLowerCase().trim();
       let filteredItems = tabFilteredItems;
-      if (activeQual !== 'all') {
+      if (activeQual !== 'all' && activeQual !== 'a') {
         filteredItems = filteredItems.filter((item) => {
           const res = (
             item.file.quality ||
             extractResolution('', item.file.fileName) ||
             ''
-          )
-            .toLowerCase()
-            .trim();
-          return (
-            res === activeQual ||
-            res.includes(activeQual) ||
-            activeQual.includes(res)
           );
+          return matchesQuality(res, activeQual);
         });
       }
 
@@ -1582,17 +1571,58 @@ function extractEpisode(text?: string, fileName?: string): string | null {
   return null;
 }
 
-function isEpisodeRange(ep?: string | null): boolean {
-  if (!ep) return false;
-  const clean = ep.trim().toUpperCase();
-  if (/BATCH|COMPLETE|ZIP|PACK/i.test(clean)) return true;
-  if (clean.length < 25) {
-    if (/^E?(\d+)\s*-\s*E?(\d+)$/.test(clean)) return true;
-    if (/EP(?:ISODE)?\s*\(?(\d+)\s*-\s*(\d+)\)?/i.test(clean)) return true;
+function isEpisodeRange(ep?: string | null, fileName?: string, caption?: string): boolean {
+  if (ep) {
+    const clean = ep.trim().toUpperCase();
+    if (/BATCH|COMPLETE|ZIP|PACK|COMBINED|ALL\s*EPISODES/i.test(clean)) return true;
+    if (clean.length < 25) {
+      if (/^E?(\d+)\s*[-_~to]+\s*E?(\d+)$/i.test(clean)) {
+        const m = clean.match(/(\d+)\s*[-_~to]+\s*(\d+)/);
+        if (m && m[1] !== m[2]) return true;
+      }
+      if (/EP(?:ISODE)?\s*\(?(\d+)\s*[-_~to]+\s*(\d+)\)?/i.test(clean)) return true;
+    }
+    if (/(?:EP|EPISODE|E)\s*\(?(\d+)\s*[-_~to]+\s*E?(\d+)\)?/i.test(clean)) return true;
+    if (/EPISODES?\s*\(?(\d+)\s*[-_~to]+\s*(\d+)\)?/i.test(clean)) return true;
   }
-  if (/(?:EP|EPISODE|E)\s*\(?(\d+)\s*-\s*E?(\d+)\)?/i.test(clean)) return true;
-  if (/EPISODES?\s*\(?(\d+)\s*-\s*(\d+)\)?/i.test(clean)) return true;
+
+  const target = `${ep || ''} ${fileName || ''} ${caption || ''}`.trim().toUpperCase();
+  if (!target) return false;
+
+  if (/BATCH|COMPLETE|ZIP|PACK|COMBINED|ALL\s*EPISODES/i.test(target)) return true;
+
+  const rangeMatch = target.match(
+    /(?:S\d{1,2})?E(?:P|PISODE)?\s*(\d{1,3})\s*[-_~to]+\s*(?:E(?:P|PISODE)?)?(\d{1,3})(?![pPiI]\b)/i
+  );
+  if (rangeMatch && rangeMatch[1] !== rangeMatch[2]) {
+    const s = parseInt(rangeMatch[1], 10);
+    const e = parseInt(rangeMatch[2], 10);
+    if (s <= 150 && e <= 150) return true;
+  }
+
   return false;
+}
+
+function matchesQuality(fileQuality: string = '', targetQuality: string = ''): boolean {
+  if (!targetQuality || targetQuality.toLowerCase() === 'all' || targetQuality.toLowerCase() === 'a') {
+    return true;
+  }
+  const cleanTarget = targetQuality.toLowerCase().replace(/\s+/g, '');
+  const rawTarget = targetQuality.toLowerCase().trim();
+
+  const cleanFile = (fileQuality || '').toLowerCase().replace(/\s+/g, '');
+  const rawFile = (fileQuality || '').toLowerCase().trim();
+
+  if (!cleanFile) return false;
+
+  return (
+    cleanFile === cleanTarget ||
+    cleanFile.includes(cleanTarget) ||
+    cleanTarget.includes(cleanFile) ||
+    rawFile === rawTarget ||
+    rawFile.includes(rawTarget) ||
+    rawTarget.includes(rawFile)
+  );
 }
 
 function normalizeEpisodeNumber(ep?: string | null): string {
