@@ -512,7 +512,7 @@ export class AnimeService implements OnModuleInit {
                 extractResolution('', file.fileName) ||
                 'HD';
               const size = file.size || '';
-              const fn = cleanFileName(file.fileName || '');
+              const fn = cleanFileName(file.caption || file.fileName || '');
 
               const btnText = formatButtonLabel([epToken, res, size, fn]);
               buttons.push([
@@ -591,7 +591,7 @@ export class AnimeService implements OnModuleInit {
                 extractResolution('', file.fileName) ||
                 'HD';
               const size = file.size || '';
-              const fn = cleanFileName(file.fileName || '');
+              const fn = cleanFileName(file.caption || file.fileName || '');
 
               let btnText: string;
               if (isSeriesDoc) {
@@ -1260,7 +1260,7 @@ export class AnimeService implements OnModuleInit {
           extractResolution('', file.fileName) ||
           'HD';
         const size = file.size || '';
-        const fn = cleanFileName(file.fileName || '');
+        const fn = cleanFileName(file.caption || file.fileName || '');
 
         let btnText: string;
         if (!isSeriesDoc) {

@@ -784,7 +784,7 @@ export class MovieBotService implements OnModuleInit {
                 extractResolution('', file.fileName) ||
                 'HD';
               const size = file.size || '';
-              const fn = cleanFileName(file.fileName || '');
+              const fn = cleanFileName(file.caption || file.fileName || '');
 
               const btnText = formatButtonLabel([epToken, res, size, fn]);
               buttons.push([
@@ -883,7 +883,7 @@ export class MovieBotService implements OnModuleInit {
                 extractResolution('', file.fileName) ||
                 'HD';
               const size = file.size || '';
-              const fn = cleanFileName(file.fileName || '');
+              const fn = cleanFileName(file.caption || file.fileName || '');
               const fLang = (file.audio && file.audio.length > 0) ? file.audio[0] : (file.fileName?.match(/tamil|telugu|malayalam|kannada|hindi|english/i)?.[0] || '');
               const langTag = hasMultipleLangsInQual && fLang ? `🔊 ${fLang}` : '';
 
@@ -996,7 +996,7 @@ export class MovieBotService implements OnModuleInit {
                 extractResolution('', file.fileName) ||
                 'HD';
               const size = file.size || '';
-              const fn = cleanFileName(file.fileName || '');
+              const fn = cleanFileName(file.caption || file.fileName || '');
 
               let btnText: string;
               if (isSeriesDoc) {
@@ -1736,7 +1736,7 @@ export class MovieBotService implements OnModuleInit {
           extractResolution('', file.fileName) ||
           'HD';
         const size = file.size || '';
-        const fn = cleanFileName(file.fileName || '');
+        const fn = cleanFileName(file.caption || file.fileName || '');
         const fLangKey = getFileLanguage(file);
         const shortLang = formatLanguageShort(fLangKey);
         const langTag = hasMultipleGroups ? `🔊 ${shortLang}` : '';
@@ -2344,7 +2344,7 @@ export class MovieBotService implements OnModuleInit {
           extractResolution('', file.fileName) ||
           'HD';
         const size = file.size || '';
-        const fn = cleanFileName(file.fileName || '');
+        const fn = cleanFileName(file.caption || file.fileName || '');
         const btnText = formatButtonLabel([epToken, res, size, fn]);
 
         buttons.push([
